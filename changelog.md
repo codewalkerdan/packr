@@ -1,6 +1,25 @@
 # Unreleased 4.0.1
 
 1. Fixed null pointer exception when not specifying `--jrePath` on the command line or in the JSON configuration file.
+2. Packr now requires Java 21 or newer to run. Bundled JREs can still be Java 8 or newer.
+3. Upgraded the build to Gradle 9.9.3, and the dependencies to commons-compress 1.28.0, SLF4J 2.0.20 and Log4j 2.26.1.
+   The previous Log4j 2.13.1 was affected by the Log4Shell vulnerability (CVE-2021-44228).
+4. The launcher reads the bundled JRE's `release` file to detect its Java version, and uses it to:
+   * request the newest JNI version that Java version supports (falling back to JNI 1.6),
+   * pick the right ZGC options for `useZgcIfSupportedOs`: no experimental flag on Java 15+, and generational ZGC on Java 21 and 22
+     (it's the default from Java 23),
+   * pass `--enable-native-access=ALL-UNNAMED` on Java 24+, so loading native libraries doesn't print a warning (JEP 472).
+     It's left out if `vmArgs` already contains an `--enable-native-access` option.
+5. The `jniVersion` configuration value now also accepts 9, 10, 19, 20, 21 and 24.
+6. Java 21 and 25 bundles are now part of the automated tests.
+7. `minimizejre` with `soft` or `hard` now creates the JRE with jlink for Java 9+ JDKs, with the modules jdeps finds in the classpath.
+   Before, these profiles only removed files from Java 8 layouts and had little effect on newer JDKs. Java 8 and custom profile files work as before.
+8. Added the `addModules` option for modules jdeps can't detect.
+9. Fixed extracting archives with entries like `../file`, which were written outside of the extraction directory ("Zip Slip").
+10. Fixed the launcher configuration file being invalid JSON when `jrePath`, the main class, classpath file names, or `vmArgs` contain
+    backslashes or quotes, e.g. Windows paths.
+11. Fixed a `NullPointerException` when using packr from code without setting `vmArgs` or `classpath`. A missing classpath is now
+    reported like the other required settings.
 
 # Release 4.0.0
 

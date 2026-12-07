@@ -15,6 +15,8 @@ Resource artifacts are available at [Maven Central](https://mvnrepository.com/ar
 # Usage
 You point packr at your JAR file(s) containing your code and assets, some configuration parameters, and a URL or local file location to a JDK build for your target platform.
 
+Running packr itself requires Java 21 or newer. The JRE you bundle with your app can still be any supported version, including Java 8.
+
 Invoking packr from the command line may look like the following. For a more complete example look at the [PackrAllTestApp/packrAllTestApp.gradle.kts](./PackrAllTestApp/packrAllTestApp.gradle.kts):
 
 ```bash
@@ -40,9 +42,10 @@ java -jar packr-all.jar \
 | removelibs (optional) | file locations of JAR files to remove native libraries which do not match the target platform. See below for details. |
 | mainclass | the fully qualified name of the main class, using dots to delimit package names |
 | vmargs (optional) | list of arguments for the JVM, including leading dashes, e.g. "-Xmx1G" |
-| useZgcIfSupportedOs (optional) | When bundling a Java 14+ JRE, the launcher will check if the operating system supports the [Z garbage collector](https://wiki.openjdk.java.net/display/zgc/Main) and use it. At the time of this writing, the supported operating systems are Linux, macOS, and Windows version 1803 (Windows 10 or Windows Server 2019) or later." |
+| useZgcIfSupportedOs (optional) | When bundling a Java 14+ JRE, the launcher will check if the operating system supports the [Z garbage collector](https://wiki.openjdk.java.net/display/zgc/Main) and use it. At the time of this writing, the supported operating systems are Linux, macOS, and Windows version 1803 (Windows 10 or Windows Server 2019) or later. The launcher picks the ZGC options for the bundled Java version, e.g. generational ZGC on Java 21." |
 | resources (optional) | list of files and directories to be packaged next to the native executable |
-| minimizejre (optional) | Only use on Java 8 or lower. Minimize the JRE by removing directories and files as specified by an additional config file. Comes with a few config files out of the box. See below for details on the minimization config file. |
+| minimizejre (optional) | Minimize the JRE: `soft` or `hard`. For a Java 9+ JDK, packr creates a JRE with [jlink](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html) containing only the modules your app needs. For Java 8, it removes directories and files as specified by a config file, which can also be your own. See [Minimization](#minimization) for details. |
+| addModules (optional) | Modules to add to a JRE created with jlink, for modules your app uses that jdeps can't detect, e.g. ones only loaded through reflection. |
 | output | the output directory. This must be an existing empty directory or a path that does not exist. Packr will create the directory if it doesn't exist but will fail if the path is not a directory or is not an empty directory. |
 | cachejre (optional) | An optional directory to cache the result of JRE extraction and minimization. See below for details. |
 | icon (optional, OS X) | location of an AppBundle icon resource (.icns file) |
@@ -168,9 +171,25 @@ These steps assume you have an Apple developer account, have saved your Apple co
 7. `xcrun stapler staple --verbose <app path>`
 
 # Minimization
-Unless you're stuck with using Java 8, it's best to create a minimized JRE using [jlink](https://docs.oracle.com/en/java/javase/11/tools/jlink.html). See [TestAppJreDist/testAppJreDist.gradle.kts](./TestAppJreDist/testAppJreDist.gradle.kts) for an example Gradle build script which generates JREs from downloaded JDKs.
+## Java 9 and later
+With `--minimizejre soft` or `--minimizejre hard`, packr creates the bundled JRE from a Java 9+ JDK with [jlink](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html):
 
-## JRE
+1. `jdeps` finds the modules your classpath uses.
+2. `soft` also adds modules that are commonly used through reflection or service loading, which jdeps can't see: `jdk.charsets`, `jdk.crypto.ec`, `jdk.localedata`, `jdk.unsupported` and `jdk.zipfs`. `hard` only uses what jdeps finds, and compresses the JRE.
+3. Modules listed in `addModules` are added.
+4. jlink creates the JRE without debug information, header files, and man pages.
+
+For example, the full Temurin 25 JDK for Linux is about 300 MiB, and `hard` reduces it to about 60 MiB for a small AWT app.
+
+If your app fails with a `ClassNotFoundException` for a JDK class, add its module with `addModules`.
+
+jlink has to run on a computer that can create a JRE for the target platform. Packr can do it when either:
+* packr runs on the same platform as the JDK, e.g. packaging a Linux JDK on Linux, or
+* the JDK contains a `jmods` directory, and packr runs on the same Java feature version, e.g. packaging a Windows JDK 21 with packr running on Java 21.
+
+Since Java 24, JDKs can be distributed without a `jmods` directory, like Temurin 24 and later. These can only be minimized on their own platform. Otherwise packr prints a warning and bundles the JDK without jlink. You can always create a JRE with jlink yourself and pass it to `--jdk`, see [TestAppJreDist/testAppJreDist.gradle.kts](./TestAppJreDist/testAppJreDist.gradle.kts) for an example Gradle build script which generates JREs from downloaded JDKs.
+
+## Java 8
 A standard OpenJDK 8 JRE is about 91 MiB unpacked. Packr helps you cut down on that size, thus also reducing the download size of your app.
 
 To minimize the JRE that is bundled with your app, you have to specify a minimization configuration file via the `minimizejre` flag you supply to Packr. A minimization configuration is a JSON file containing paths to files and directories within the JRE to be removed.
@@ -216,7 +235,7 @@ This configuration will unpack `rt.jar`, remove all the listed packages and clas
 
 Then, rhino.jar (about 1.1 MiB) and, in the JRE for Windows case, all executable files in `jre/bin/` and the folder `jre/bin/client/` will be removed.
 
-Packr comes with two such configurations out of the box: [`soft`](./Packr/src/main/resources/minimize/soft) and [`hard`](./Packr/src/main/resources/minimize/hard). The `hard` profile removes a few more files, and repacks some additional JAR files.
+Packr comes with two such configurations out of the box: [`soft`](./Packr/src/main/resources/minimize/soft) and [`hard`](./Packr/src/main/resources/minimize/hard). The `hard` profile removes a few more files, and repacks some additional JAR files. A custom configuration file is applied to any Java version, jlink is only used for `soft` and `hard`.
 
 ## The "removelibs" option
 Minimization aside, packr can remove all dynamic libraries which do not match the target platform from your project JAR file(s):
@@ -287,7 +306,7 @@ If you want to modify the code invoke Gradle.
 This will create a `packr-VERSION-all.jar` file in `Packr/build/libs` directory, you may invoke as described in the Usage section above.
 
 ## Gradle project structure
-The Gradle build is set up as a multi-project build. In order to fully build the multi-project you must have a compatible JRE (Java 8+) and [C/C++ build tools that the Gradle build can find](https://docs.gradle.org/current/userguide/building_cpp_projects.html#sec:cpp_supported_tool_chain).
+The Gradle build is set up as a multi-project build. In order to fully build the multi-project you must have a JDK 21 or newer to run Gradle and [C/C++ build tools that the Gradle build can find](https://docs.gradle.org/current/userguide/building_cpp_projects.html#sec:cpp_supported_tool_chain).
  
 ### DrOpt Gradle sub-project
 This is a downloaded and unzipped <https://github.com/jamesderlin/dropt/releases> version 1.1.1 source code with a Gradle script used to build it for consumption by the PackrLauncher Gradle project. The DrOpt source required a few modifications to get it compiling, namely some explicit casting in the C code.
@@ -302,13 +321,13 @@ This contains the platform native code for loading the JVM and starting the pack
 This is an example Hello world style application that bundles itself using packr and is used as a high level test suite to help reduce breaking changes.
 
 ### TestAppJreDist Gradle sub-project
-This project downloads JDKS 8, 11, and 14 and runs jlink on the 11 and 14 versions to create minimal JREs for use by PackrAllTestApp.
+This project downloads JDKs 8, 11, 17, 21 and 25 and runs jlink on the 11, 17, 21 and 25 versions to create minimal JREs for use by PackrAllTestApp. The full JDKs 21 and 25 are also passed to PackrAllTestApp, to test minimizing them with packr.
 
 ## Limitations
 * Only Adopt OpenJDKs 8, 11, and 15 are tested (other JDKs probably work)
 * Icons aren't set yet on Windows and Linux, you need to do that manually.
 * Minimum platform requirement on MacOS is OS X 10.10 (Only 10.15 macOS Catalina is actively tested, there are users that report 10.14 works).
-* JRE minimization is very conservative. Depending on your app, you can carve out stuff from a JRE yourself, disable minimization and pass your custom JRE to packr. If you're using Java 11+ you should create a JRE using [jlink](https://docs.oracle.com/en/java/javase/11/tools/jlink.html).
+* Minimizing a Java 9+ JDK with jlink only works on the JDK's platform, or with packr running on the same Java version if the JDK has a `jmods` directory. See [Minimization](#minimization).
 * On MacOS, the JVM is spawned in its own thread by default, which is a requirement of AWT. This does not work with code based on LWJGL3/GLFW, which needs the JVM be spawned on the main thread. You can enforce the latter with adding the `-XstartOnFirstThread` VM argument to your MacOS packr config.
 
 # License & Contributions

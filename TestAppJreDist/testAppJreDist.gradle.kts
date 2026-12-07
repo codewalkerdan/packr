@@ -16,15 +16,17 @@
 
 import com.google.common.hash.Hashing
 import com.google.common.io.BaseEncoding
+import com.google.common.io.Files as GuavaFiles
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.tasks.bundling.Compression.GZIP
+import org.gradle.process.ExecOperations
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import com.google.common.io.Files as GuavaFiles
+import javax.inject.Inject
 
 group = rootProject.group
 version = rootProject.version
@@ -33,11 +35,15 @@ plugins {
    base
 }
 
+/**
+ * Gives build script code access to [ExecOperations], replacing `Project.exec`, which Gradle 9 removed.
+ */
+abstract class ExecOperationsHolder @Inject constructor(val execOperations: ExecOperations)
+
+val execOperations: ExecOperations = objects.newInstance<ExecOperationsHolder>().execOperations
+
 repositories {
    mavenCentral()
-   maven {
-      url = uri("https://oss.sonatype.org/content/repositories/snapshots/")
-   }
    for (repositoryIndex in 0..10) {
       if (project.hasProperty("maven.repository.url.$repositoryIndex") && project.findProperty("maven.repository.isdownload.$repositoryIndex").toString()
             .toBoolean()
@@ -57,7 +63,7 @@ repositories {
 
 buildscript {
    dependencies {
-      classpath("com.google.guava:guava:29.0-jre")
+      classpath("com.google.guava:guava:33.8.0-jre")
    }
 }
 
@@ -105,7 +111,7 @@ data class JvmRemoteArchiveInformation(
  *
  * JREs are downloaded for Java 8 versions because there's no need for the JDKs
  *
- * JDKs are downloaded for Java 11 and 14 so that minimal JREs can be generated using jlink
+ * JDKs are downloaded for Java 11, 17, 21 and 25 so that minimal JREs can be generated using jlink
  */
 @Suppress("SpellCheckingInspection") val jvmRemoteArchiveInformationList = listOf( // Linux x86-64 Java 8
    JvmRemoteArchiveInformation(
@@ -201,19 +207,67 @@ data class JvmRemoteArchiveInformation(
    JvmRemoteArchiveInformation(
       uri("https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.3%2B7/OpenJDK17U-jdk_x64_windows_hotspot_17.0.3_7.zip").toURL(),
       "595e361d1bbb627fe4a496e3c26c2a1562d118776310cfeb9ae8845e2906d9ab"
+   ),
+
+   // Linux x86-64 Java 21
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz").toURL(),
+      "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+   ),
+
+   // Linux x86-64 Java 25
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz").toURL(),
+      "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"
+   ),
+
+   // macOS x86-64 Java 21
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz").toURL(),
+      "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d"
+   ),
+
+   // macOS aarch64 Java 21
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz").toURL(),
+      "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
+   ),
+
+   // macOS x86-64 Java 25
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_mac_hotspot_25.0.5.1_2.tar.gz").toURL(),
+      "b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36"
+   ),
+
+   // macOS aarch64 Java 25
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz").toURL(),
+      "248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b"
+   ),
+
+   // Windows x86-64 Java 21
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip").toURL(),
+      "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"
+   ),
+
+   // Windows x86-64 Java 25
+   JvmRemoteArchiveInformation(
+      uri("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip").toURL(),
+      "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b"
    )
 )
 
 /**
  * The directory where JDKs processed with jlink are stored.
  */
-val jlinkProcessedJdkOutputDirectoryPath: Path = buildDir.toPath().resolve("processedJdks")
+val jlinkProcessedJdkOutputDirectoryPath: Path = layout.buildDirectory.get().asFile.toPath().resolve("processedJdks")
 
 /**
  * Parses the filename to determine the Java version of the JDK.
  */
 fun getJvmVersion(jdkFilename: String): JavaVersion {
-   val jdkFilenameLowercase = jdkFilename.toLowerCase()
+   val jdkFilenameLowercase = jdkFilename.lowercase()
    return when {
       jdkFilenameLowercase.contains("openjdk8u") -> {
          JavaVersion.VERSION_1_8
@@ -227,6 +281,12 @@ fun getJvmVersion(jdkFilename: String): JavaVersion {
       jdkFilenameLowercase.contains("openjdk17u") -> {
          JavaVersion.VERSION_17
       }
+      jdkFilenameLowercase.contains("openjdk21u") -> {
+         JavaVersion.VERSION_21
+      }
+      jdkFilenameLowercase.contains("openjdk25u") -> {
+         JavaVersion.VERSION_25
+      }
       else -> throw GradleException("Unknown Java version for JDK $jdkFilename")
    }
 }
@@ -236,7 +296,7 @@ fun getJvmVersion(jdkFilename: String): JavaVersion {
  * @see [Os]
  */
 fun getJdkOsFamily(jdkFilename: String): String {
-   val jdkFilenameLowercase = jdkFilename.toLowerCase()
+   val jdkFilenameLowercase = jdkFilename.lowercase()
    return when {
       jdkFilenameLowercase.contains("linux") -> {
          Os.FAMILY_UNIX
@@ -252,7 +312,7 @@ fun getJdkOsFamily(jdkFilename: String): String {
 }
 
 fun getJdkOsArch(jdkFilename: String): String {
-   val jdkFilenameLowercase = jdkFilename.toLowerCase()
+   val jdkFilenameLowercase = jdkFilename.lowercase()
    return when {
       jdkFilenameLowercase.contains("x64") -> {
          "x86-64"
@@ -317,7 +377,7 @@ jvmRemoteArchiveInformationList.forEach { (jvmArchiveUrl, jvmArchiveSha256) ->
          if (Files.exists(jvmDownloadLocation)) {
             logger.info("jvmDownloadLocation $jvmDownloadLocation already exists, checking SHA 256")
             val downloadArchiveSha256Hex = getFileSha256HexEncoded(jvmDownloadLocation)
-            if (jvmArchiveSha256.toLowerCase() == downloadArchiveSha256Hex.toLowerCase()) {
+            if (jvmArchiveSha256.lowercase() == downloadArchiveSha256Hex.lowercase()) {
                logger.info("SHA256 for $jvmDownloadLocation matches")
             } else {
                logger.info("SHA256 for $jvmDownloadLocation of $downloadArchiveSha256Hex does not match source $jvmArchiveSha256")
@@ -340,7 +400,7 @@ val extractJdkTasks = mutableListOf<TaskProvider<Copy>>()
 /**
  * Directory to extract all current platform JDKs into
  */
-val jdksExtractionPath: Path = buildDir.toPath().resolve("jdks-extracted")
+val jdksExtractionPath: Path = layout.buildDirectory.get().asFile.toPath().resolve("jdks-extracted")
 downloadJvmTasks.forEach { downloadTaskProvider ->
    val jvmArchiveFilePath = downloadTaskProvider.get().outputs.files.singleFile.toPath()
 
@@ -359,9 +419,16 @@ downloadJvmTasks.forEach { downloadTaskProvider ->
       return@forEach
    }
 
-   val extractTask = tasks.register<Copy>("extract${downloadTaskProvider.name.capitalize()}") {
+   // Also pass the full JDK for the newest versions, so PackrAllTestApp can test minimizing it with jlink in Packr
+   if (getJvmVersion(jvmArchiveFilePath.fileName.toString()) >= JavaVersion.VERSION_21) {
+      artifacts.add(jdksAndCurrentPlatformJlinkedJres.name, jvmArchiveFilePath.toFile()) {
+         builtBy(downloadTaskProvider.get())
+      }
+   }
+
+   val extractTask = tasks.register<Copy>("extract${downloadTaskProvider.name.replaceFirstChar { it.uppercase() }}") {
       dependsOn(downloadTaskProvider)
-      if (jvmArchiveFilePath.fileName.toString().toLowerCase().contains(".tar")) {
+      if (jvmArchiveFilePath.fileName.toString().lowercase().contains(".tar")) {
          from(tarTree(jvmArchiveFilePath.toFile()))
       } else {
          from(zipTree(jvmArchiveFilePath.toFile()))
@@ -385,14 +452,14 @@ fun findJlinkExecutable(jdkToJlinkDirectory: Path): Path? {
 /**
  * Directory where all JREs are saved that were created using jlink.
  */
-val jlinkOutputDirectoryPath: Path = buildDir.toPath().resolve("jlink-output")
+val jlinkOutputDirectoryPath: Path = layout.buildDirectory.get().asFile.toPath().resolve("jlink-output")
 
 /**
  * List of all tasks that will execute jlink creating a JRE for the current platform.
  */
 val jlinkTasks = mutableListOf<TaskProvider<Task>>()
 extractJdkTasks.forEach { extractJdkTask ->
-   val jlinkJdkTask = tasks.register("jlink${extractJdkTask.name.capitalize()}") {
+   val jlinkJdkTask = tasks.register("jlink${extractJdkTask.name.replaceFirstChar { it.uppercase() }}") {
       dependsOn(extractJdkTask)
 
       inputs.dir(extractJdkTask.get().destinationDir)
@@ -402,7 +469,7 @@ extractJdkTasks.forEach { extractJdkTask ->
       outputs.dir(jlinkPath.toFile())
 
       doFirst { // jlink requires the directory to not exist when it runs
-         Files.deleteIfExists(jlinkPath)
+         jlinkPath.toFile().deleteRecursively()
       }
 
       doLast {
@@ -413,7 +480,7 @@ extractJdkTasks.forEach { extractJdkTask ->
          val jlinkExecutablePath: Path = findJlinkExecutable(extractJdkTask.get().destinationDir.toPath())
             ?: throw GradleException("Couldn't find a suitable jlink for JDK ${extractJdkTask.get().destinationDir}")
 
-         exec {
+         execOperations.exec {
             executable = jlinkExecutablePath.toAbsolutePath().toString()
             args("--module-path")
             args(jdkPath.resolve("jmods").toAbsolutePath().toString())
@@ -432,13 +499,13 @@ extractJdkTasks.forEach { extractJdkTask ->
 /**
  * Directory to store the tar files of all the jlink processed JREs for the current platform.
  */
-val jlinkTarOutputDirectoryPath: Path = buildDir.toPath().resolve("jlink-tar-output")
+val jlinkTarOutputDirectoryPath: Path = layout.buildDirectory.get().asFile.toPath().resolve("jlink-tar-output")
 
 /*
  * Tar up every jlink created JRE.
  */
 jlinkTasks.forEach { jlinkTask ->
-   val tarJlinkJreTask = tasks.register<Tar>("tar${jlinkTask.name.capitalize()}") {
+   val tarJlinkJreTask = tasks.register<Tar>("tar${jlinkTask.name.replaceFirstChar { it.uppercase() }}") {
       dependsOn(jlinkTask)
 
       compression = GZIP
@@ -483,7 +550,7 @@ fun downloadHttpUrlToFile(url: URL, file: Path) {
 fun downloadAndVerifySha256(url: URL, file: Path, fileSha256Hex: String) {
    downloadHttpUrlToFile(url, file)
    val downloadedSha256Hex = getFileSha256HexEncoded(file)
-   if (fileSha256Hex.toLowerCase() != downloadedSha256Hex.toLowerCase()) {
+   if (fileSha256Hex.lowercase() != downloadedSha256Hex.lowercase()) {
       throw GradleException("Downloaded $url but its SHA 256 is invalid")
    }
 }

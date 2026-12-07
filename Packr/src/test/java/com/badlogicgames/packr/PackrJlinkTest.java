@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -114,6 +115,46 @@ class PackrJlinkTest {
 		  assertEquals(Set.of("java.xml"), PackrJlink.findRemovedModulesStillIncluded(config, jreOutput));
 	 }
 
+	 @Test void cdsArchiveIsOnByDefaultOnlyForSoftProfile () throws Exception {
+		  JavaRelease java21 = new JavaRelease(21, Set.of("java.base"));
+		  assertTrue(PackrJlink.wantsCdsArchive(configForPackrClasses("soft"), java21));
+		  assertFalse(PackrJlink.wantsCdsArchive(configForPackrClasses("hard"), java21));
+
+		  PackrConfig softWithout = configForPackrClasses("soft");
+		  softWithout.cdsArchive = false;
+		  assertFalse(PackrJlink.wantsCdsArchive(softWithout, java21));
+		  PackrConfig hardWith = configForPackrClasses("hard");
+		  hardWith.cdsArchive = true;
+		  assertTrue(PackrJlink.wantsCdsArchive(hardWith, java21));
+	 }
+
+	 @Test void aotCacheReplacesCdsArchive () throws Exception {
+		  PackrConfig config = configForPackrClasses("soft");
+		  config.aotCache = true;
+
+		  assertFalse(PackrJlink.wantsCdsArchive(config, new JavaRelease(25, Set.of("java.base"))), "the AOT cache replaces it on Java 24+");
+		  assertTrue(PackrJlink.wantsCdsArchive(config, new JavaRelease(21, Set.of("java.base"))), "there's no AOT cache before Java 24");
+	 }
+
+	 @Test void createsJreWithCdsArchive (@TempDir Path tempDir) throws Exception {
+		  PackrConfig config = configForPackrClasses("soft");
+		  Path jreOutput = tempDir.resolve("jre");
+
+		  assertTrue(PackrJlink.createJre(config, Path.of(System.getProperty("java.home")), jreOutput));
+
+		  try (Stream<Path> paths = Files.walk(jreOutput)) {
+				assertTrue(paths.anyMatch(path -> path.getFileName().toString().equals("classes.jsa")), "the JRE contains the default CDS archive");
+		  }
+	 }
+
+	 @Test void addsCdsArchiveArgument () throws Exception {
+		  PackrConfig config = configForPackrClasses("soft");
+		  JavaRelease java21 = new JavaRelease(21, Set.of("java.base"));
+
+		  assertTrue(PackrJlink.createJlinkArguments(config, java21, null, List.of("java.base"), true, Path.of("jre")).contains("--generate-cds-archive"));
+		  assertFalse(PackrJlink.createJlinkArguments(config, java21, null, List.of("java.base"), false, Path.of("jre")).contains("--generate-cds-archive"));
+	 }
+
 	 @Test void onlyHandlesJlinkProfiles () throws Exception {
 		  PackrConfig config = configForPackrClasses("path/to/custom-profile.json");
 		  assertFalse(PackrJlink.createJre(config, Path.of(System.getProperty("java.home")), Path.of("unused")));
@@ -134,6 +175,9 @@ class PackrJlinkTest {
 		  assertFalse(jreRelease.modules().contains("jdk.compiler"), "only modules jdeps finds are included: " + jreRelease);
 		  assertFalse(Files.exists(jreOutput.resolve("jmods")));
 		  assertFalse(Files.exists(jreOutput.resolve("include")));
+		  try (Stream<Path> paths = Files.walk(jreOutput)) {
+				assertFalse(paths.anyMatch(path -> path.getFileName().toString().endsWith(".jsa")), "the hard profile has no CDS archive by default");
+		  }
 		  assertTrue(Files.exists(jreOutput.resolve("bin").resolve(config.platform == PackrConfig.Platform.Windows64 ? "java.exe" : "java")));
 	 }
 

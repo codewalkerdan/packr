@@ -27,8 +27,10 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import com.eclipsesource.json.JsonObject;
+import com.lexicalscope.jewel.cli.CliFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -134,6 +136,16 @@ class PackrTest {
 
 		  IOException exception = assertThrows(IOException.class, config::validate);
 		  assertTrue(exception.getMessage().contains("AOT training timeout"), exception.getMessage());
+	 }
+
+	 @Test void readsCdsArchiveOption () throws Exception {
+		  assertNull(new PackrConfig(CliFactory.parseArguments(PackrCommandLine.class)).cdsArchive);
+		  assertEquals(true, new PackrConfig(CliFactory.parseArguments(PackrCommandLine.class, "--cdsArchive", "true")).cdsArchive);
+		  assertEquals(false, new PackrConfig(CliFactory.parseArguments(PackrCommandLine.class, "--cdsArchive", "FALSE")).cdsArchive);
+
+		  IOException exception = assertThrows(IOException.class,
+			  () -> new PackrConfig(CliFactory.parseArguments(PackrCommandLine.class, "--cdsArchive", "yes")));
+		  assertTrue(exception.getMessage().contains("must be true or false"), exception.getMessage());
 	 }
 
 	 @Test void validateRequiresClasspath (@TempDir Path tempDirectoryPath) {

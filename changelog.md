@@ -22,6 +22,8 @@
     reported like the other required settings.
 12. Added the `aotCache` option, which creates an AOT cache (JEP 483) for faster startup of Java 24+ bundles by running the app once while
     packaging, with the `aotTrainingArgs` and `aotTrainingTimeout` options to control that run.
+13. JREs created with jlink and the `soft` profile now contain the JDK's default CDS archive, which jlink used to leave out, so the JVM starts
+    faster. The new `cdsArchive` option turns it on for `hard` or off for `soft`.
 
 # Release 4.0.0
 

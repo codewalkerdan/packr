@@ -47,6 +47,7 @@ java -jar packr-all.jar \
 | minimizejre (optional) | Minimize the JRE: `soft` or `hard`. For a Java 9+ JDK, packr creates a JRE with [jlink](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html) containing only the modules your app needs. For Java 8, it removes directories and files as specified by a config file, which can also be your own. See [Minimization](#minimization) for details. |
 | addModules (optional) | Modules to add to a JRE created with jlink, for modules your app uses that jdeps can't detect, e.g. ones only loaded through reflection. |
 | removeModules (optional) | Modules to leave out of a JRE created with jlink, e.g. ones a library references but your app never uses. Modules that other modules in the JRE require stay in, and packr prints a warning about them. |
+| cdsArchive (optional) | `true` or `false`: whether a JRE created with jlink contains the JDK's default CDS archive, which makes the JVM start faster but adds about 25 MB. Defaults to `true` for the `soft` profile and `false` for `hard`, see [CDS archive](#cds-archive). |
 | aotCache (optional) | Creates an AOT cache that makes the app start faster, by running it once while packaging. Needs a Java 24+ JDK for the platform packr runs on, see [AOT cache](#aot-cache). |
 | aotTrainingArgs (optional) | Arguments passed to the app's main method in the AOT training run, e.g. to make it exit after warming up. On the command line, write arguments that start with a dash as `--aotTrainingArgs=--example`. |
 | aotTrainingTimeout (optional) | Seconds after which the AOT training run is stopped, 60 by default. |
@@ -181,13 +182,22 @@ With `--minimizejre soft` or `--minimizejre hard`, packr creates the bundled JRE
 1. `jdeps` finds the modules your classpath uses.
 2. `soft` also adds modules that are commonly used through reflection or service loading, which jdeps can't see: `jdk.charsets`, `jdk.crypto.ec`, `jdk.localedata`, `jdk.unsupported` and `jdk.zipfs`. `hard` only uses what jdeps finds, and compresses the JRE.
 3. Modules listed in `removeModules` are left out, then modules listed in `addModules` are added. A module can't be in both lists, and `java.base` can't be removed.
-4. jlink creates the JRE without debug information, header files, and man pages.
+4. jlink creates the JRE without debug information, header files, and man pages. With `soft`, it also adds the JDK's default CDS archive, see below.
 
 For example, the full Temurin 25 JDK for Linux is about 300 MiB, and `hard` reduces it to about 60 MiB for a small AWT app.
 
 If your app fails with a `ClassNotFoundException` for a JDK class, add its module with `addModules`.
 
 jdeps finds every module your classpath references, including ones used by library features your app never calls. For example, Log4j references `java.sql` and `java.rmi`. You can leave such modules out with `removeModules`, but test your app afterwards. jlink always includes the modules that the other modules require, so removing one of those has no effect; packr prints a warning when that happens.
+
+### CDS archive
+A JDK contains a class data sharing (CDS) archive of its own classes, which the JVM maps into memory at startup instead of loading those classes one by one. jlink leaves it out of the JREs it creates, unless packr asks for it with `--generate-cds-archive`. For the test app in this repository on Java 21, the archive made a whole run about 15% faster with ZGC and 29% faster with the default G1 collector, and it added about 25 MB, because the JDK keeps one copy for small heaps and one for large heaps and ZGC.
+
+Packr adds it by default with `soft`, and leaves it out with `hard`, which aims for the smallest size. Set `cdsArchive` to `true` or `false` to change that. Packr leaves it out, and prints a note, when:
+* the JRE is for another platform than the one packr runs on, because jlink can only create the archive for its own platform,
+* the JDK's jlink doesn't support it, like Java 17.0.3 and earlier.
+
+With `aotCache` on Java 24+, the [AOT cache](#aot-cache) replaces the CDS archive, so packr doesn't add it.
 
 jlink has to run on a computer that can create a JRE for the target platform. Packr can do it when either:
 * packr runs on the same platform as the JDK, e.g. packaging a Linux JDK on Linux, or

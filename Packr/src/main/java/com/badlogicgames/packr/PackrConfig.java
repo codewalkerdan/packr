@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 	 public String minimizeJre;
 	 public List<String> addModules;
 	 public List<String> removeModules;
+	 public Boolean cdsArchive;
 	 public boolean aotCache;
 	 public List<String> aotTrainingArgs;
 	 public Integer aotTrainingTimeout;
@@ -116,6 +117,14 @@ import java.util.stream.Collectors;
 		  addModules = appendTo(addModules, commandLine.addModules());
 		  removeModules = appendTo(removeModules, commandLine.removeModules());
 
+		  if (commandLine.cdsArchive() != null) {
+				cdsArchive = switch (commandLine.cdsArchive().toLowerCase(Locale.ROOT)) {
+					 case "true" -> true;
+					 case "false" -> false;
+					 default -> throw new IOException("--cdsArchive must be true or false, not '" + commandLine.cdsArchive() + "'");
+				};
+		  }
+
 		  if (commandLine.aotCache()) {
 				aotCache = true;
 		  }
@@ -181,6 +190,9 @@ import java.util.stream.Collectors;
 		  }
 		  if (json.get("removeModules") != null) {
 				removeModules = toStringArray(json.get("removeModules").asArray());
+		  }
+		  if (json.get("cdsArchive") != null) {
+				cdsArchive = json.get("cdsArchive").asBoolean();
 		  }
 		  if (json.get("aotCache") != null) {
 				aotCache = json.get("aotCache").asBoolean();

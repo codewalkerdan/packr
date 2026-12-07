@@ -150,7 +150,18 @@ final class PackrJlink {
 		  }
 
 		  List<String> modules = resolveModules(config, javaRelease);
-		  List<String> jlinkArguments = createJlinkArguments(config, javaRelease, hasJmods ? jmods : null, modules, jreOutput);
+		  boolean generateCdsArchive = false;
+		  if (wantsCdsArchive(config, javaRelease)) {
+				if (config.platform != PackrConfig.Platform.current()) {
+					 System.out.println("Note: not adding the default CDS archive to the JRE, jlink can only create it for the platform packr runs on");
+				} else if (!runJlink(config, canRunTargetJlink, jlinkExecutable, List.of("--list-plugins")).contains("--generate-cds-archive")) {
+					 System.out.println("Note: not adding the default CDS archive to the JRE, the Java " + javaRelease.featureVersion()
+						 + " jlink doesn't support --generate-cds-archive");
+				} else {
+					 generateCdsArchive = true;
+				}
+		  }
+		  List<String> jlinkArguments = createJlinkArguments(config, javaRelease, hasJmods ? jmods : null, modules, generateCdsArchive, jreOutput);
 
 		  System.out.println("Creating a JRE with jlink, modules: " + String.join(",", modules));
 		  Files.createDirectories(jreOutput.getParent());
@@ -163,10 +174,9 @@ final class PackrJlink {
 				}
 		  }
 
-		  if (canRunTargetJlink) {
-				runJlinkExecutable(config, jlinkExecutable, jlinkArguments);
-		  } else {
-				runJlinkToolProvider(config, jlinkArguments);
+		  String jlinkOutput = runJlink(config, canRunTargetJlink, jlinkExecutable, jlinkArguments);
+		  if (config.verbose && !jlinkOutput.isBlank()) {
+				System.out.println(jlinkOutput);
 		  }
 
 		  Set<String> stillIncluded = findRemovedModulesStillIncluded(config, jreOutput);
@@ -272,7 +282,25 @@ final class PackrJlink {
 		  return modules.isEmpty() ? Optional.empty() : Optional.of(modules);
 	 }
 
-	 static List<String> createJlinkArguments (PackrConfig config, JavaRelease javaRelease, Path jmods, List<String> modules, Path jreOutput) {
+	 /**
+	  * Whether the JRE should contain the JDK's default CDS archive, a cache of the JDK classes that makes the JVM start faster.
+	  * <p>
+	  * jlink leaves it out unless asked. It's on by default for the {@code soft} profile, and off for {@code hard} because it adds about 25 MB. It's left out
+	  * when packr creates an AOT cache, which replaces it.
+	  *
+	  * @return true if the config asks for the archive, whether or not jlink can create it
+	  */
+	 static boolean wantsCdsArchive (PackrConfig config, JavaRelease javaRelease) {
+		  boolean aotCacheReplacesIt = config.aotCache && javaRelease.featureVersion() >= PackrAot.MINIMUM_JAVA_VERSION
+			  && config.platform == PackrConfig.Platform.current();
+		  if (aotCacheReplacesIt) {
+				return false;
+		  }
+		  return config.cdsArchive != null ? config.cdsArchive : "soft".equals(config.minimizeJre);
+	 }
+
+	 static List<String> createJlinkArguments (PackrConfig config, JavaRelease javaRelease, Path jmods, List<String> modules, boolean generateCdsArchive,
+		 Path jreOutput) {
 		  List<String> arguments = new ArrayList<>();
 		  if (jmods != null) {
 				arguments.add("--module-path");
@@ -286,12 +314,24 @@ final class PackrJlink {
 		  if ("hard".equals(config.minimizeJre)) {
 				arguments.add("--compress=" + (javaRelease.featureVersion() >= 21 ? "zip-6" : "2"));
 		  }
+		  if (generateCdsArchive) {
+				arguments.add("--generate-cds-archive");
+		  }
 		  arguments.add("--output");
 		  arguments.add(jreOutput.toString());
 		  return arguments;
 	 }
 
-	 private static void runJlinkExecutable (PackrConfig config, Path jlinkExecutable, List<String> jlinkArguments) throws IOException {
+	 /**
+	  * Runs the target JDK's jlink executable, or else the jlink of the Java runtime running packr.
+	  *
+	  * @return what jlink printed
+	  */
+	 private static String runJlink (PackrConfig config, boolean canRunTargetJlink, Path jlinkExecutable, List<String> jlinkArguments) throws IOException {
+		  return canRunTargetJlink ? runJlinkExecutable(config, jlinkExecutable, jlinkArguments) : runJlinkToolProvider(config, jlinkArguments);
+	 }
+
+	 private static String runJlinkExecutable (PackrConfig config, Path jlinkExecutable, List<String> jlinkArguments) throws IOException {
 		  List<String> command = new ArrayList<>();
 		  command.add(jlinkExecutable.toString());
 		  command.addAll(jlinkArguments);
@@ -311,12 +351,10 @@ final class PackrJlink {
 		  if (exitCode != 0) {
 				throw new IOException("jlink failed with exit code " + exitCode + ":\n" + output);
 		  }
-		  if (config.verbose && !output.isBlank()) {
-				System.out.println(output);
-		  }
+		  return output;
 	 }
 
-	 private static void runJlinkToolProvider (PackrConfig config, List<String> jlinkArguments) throws IOException {
+	 private static String runJlinkToolProvider (PackrConfig config, List<String> jlinkArguments) throws IOException {
 		  ToolProvider jlink = ToolProvider.findFirst("jlink")
 			  .orElseThrow(() -> new IOException("jlink isn't available in the Java runtime running packr, run packr with a JDK"));
 		  if (config.verbose) {
@@ -327,8 +365,6 @@ final class PackrJlink {
 		  if (exitCode != 0) {
 				throw new IOException("jlink failed with exit code " + exitCode + ":\n" + output);
 		  }
-		  if (config.verbose && !output.toString().isBlank()) {
-				System.out.println(output);
-		  }
+		  return output.toString();
 	 }
 }

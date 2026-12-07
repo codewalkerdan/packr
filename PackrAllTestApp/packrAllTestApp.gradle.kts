@@ -247,6 +247,13 @@ val createTestDirectory: TaskProvider<Task> = tasks.register("createTestDirector
                   throw GradleException("Packr didn't remove the modules $removedModules from the JRE in $bundledJrePath, its release file is:\n$releaseFileContent")
                }
             }
+            if (isUsingCdsArchive(path, osFamily)) {
+               val bundledJrePath = packrOutputDirectory.resolve(if (isFamily(FAMILY_MAC)) "Contents/Resources" else ".").resolve("jre/123456Ä")
+               val hasCdsArchive = Files.walk(bundledJrePath).use { paths -> paths.anyMatch { it.fileName.toString() == "classes.jsa" } }
+               if (!hasCdsArchive) {
+                  throw GradleException("Packr didn't add the default CDS archive to the JRE in $bundledJrePath")
+               }
+            }
             if (isUsingAotCache(path, osFamily)) {
                val resourcesPath = packrOutputDirectory.resolve(if (isFamily(FAMILY_MAC)) "Contents/Resources" else ".")
                if (!Files.exists(resourcesPath.resolve("packr.aot")) || !outputAsString.contains("-XX:AOTCache=packr.aot")) {
@@ -304,8 +311,14 @@ val removedModules = listOf("java.compiler", "java.rmi", "java.scripting", "java
 /**
  * Bundles for Java 24+ get an AOT cache, which packr can only create for the OS it runs on.
  */
-fun isUsingAotCache(jvmArchivePath: Path, osFamily: String): Boolean =
-   getJavaMajorVersion(jvmArchivePath) >= 24 && isFamily(osFamily) && !(isFamily(FAMILY_MAC) && Objects.equals(osFamily, FAMILY_UNIX))
+fun isUsingAotCache(jvmArchivePath: Path, osFamily: String): Boolean = getJavaMajorVersion(jvmArchivePath) >= 24 && isCurrentOs(osFamily)
+
+/**
+ * JREs created with the soft profile contain the JDK's default CDS archive, which jlink can only create for the OS it runs on.
+ */
+fun isUsingCdsArchive(jvmArchivePath: Path, osFamily: String): Boolean = minimizeJreProfile(jvmArchivePath) == "soft" && isCurrentOs(osFamily)
+
+fun isCurrentOs(osFamily: String): Boolean = isFamily(osFamily) && !(isFamily(FAMILY_MAC) && Objects.equals(osFamily, FAMILY_UNIX))
 
 /**
  * Bundles for the newest Java versions are tested with ZGC so that the launcher's version specific ZGC options get exercised.
@@ -406,6 +419,11 @@ fun createPackrContent(jdkPath: Path, osFamily: String, destination: Path) {
       }
       if (isUsingAotCache(jdkPath, osFamily)) {
          args("--aotCache")
+      }
+      if (isUsingCdsArchive(jdkPath, osFamily)) {
+         // The JVM refuses to start if it can't use the CDS archive
+         args("--vmargs")
+         args("Xshare:on")
       }
       if (isUsingZgc(getJavaMajorVersion(jdkPath))) {
          args("--useZgcIfSupportedOs")

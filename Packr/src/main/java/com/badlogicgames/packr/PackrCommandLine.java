@@ -56,6 +56,11 @@ public interface PackrCommandLine {
 		 longName = "addModules",
 		 defaultToNull = true) List<String> addModules ();
 
+	 @Option(description = "true or false: whether a JRE created with jlink contains the JDK's default CDS archive, which makes the JVM start faster but adds"
+		 + " about 25 MB. Default true for the soft profile, false for hard. Only for the platform packr runs on",
+		 longName = "cdsArchive",
+		 defaultToNull = true) String cdsArchive ();
+
 	 @Option(description = "create an AOT cache for faster startup (Java 24+), by running the app once while packaging. Only for the platform packr runs on",
 		 longName = "aotCache") boolean aotCache ();
 

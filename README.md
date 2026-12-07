@@ -46,6 +46,7 @@ java -jar packr-all.jar \
 | resources (optional) | list of files and directories to be packaged next to the native executable |
 | minimizejre (optional) | Minimize the JRE: `soft` or `hard`. For a Java 9+ JDK, packr creates a JRE with [jlink](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html) containing only the modules your app needs. For Java 8, it removes directories and files as specified by a config file, which can also be your own. See [Minimization](#minimization) for details. |
 | addModules (optional) | Modules to add to a JRE created with jlink, for modules your app uses that jdeps can't detect, e.g. ones only loaded through reflection. |
+| removeModules (optional) | Modules to leave out of a JRE created with jlink, e.g. ones a library references but your app never uses. Modules that other modules in the JRE require stay in, and packr prints a warning about them. |
 | output | the output directory. This must be an existing empty directory or a path that does not exist. Packr will create the directory if it doesn't exist but will fail if the path is not a directory or is not an empty directory. |
 | cachejre (optional) | An optional directory to cache the result of JRE extraction and minimization. See below for details. |
 | icon (optional, OS X) | location of an AppBundle icon resource (.icns file) |
@@ -176,12 +177,14 @@ With `--minimizejre soft` or `--minimizejre hard`, packr creates the bundled JRE
 
 1. `jdeps` finds the modules your classpath uses.
 2. `soft` also adds modules that are commonly used through reflection or service loading, which jdeps can't see: `jdk.charsets`, `jdk.crypto.ec`, `jdk.localedata`, `jdk.unsupported` and `jdk.zipfs`. `hard` only uses what jdeps finds, and compresses the JRE.
-3. Modules listed in `addModules` are added.
+3. Modules listed in `removeModules` are left out, then modules listed in `addModules` are added. A module can't be in both lists, and `java.base` can't be removed.
 4. jlink creates the JRE without debug information, header files, and man pages.
 
 For example, the full Temurin 25 JDK for Linux is about 300 MiB, and `hard` reduces it to about 60 MiB for a small AWT app.
 
 If your app fails with a `ClassNotFoundException` for a JDK class, add its module with `addModules`.
+
+jdeps finds every module your classpath references, including ones used by library features your app never calls. For example, Log4j references `java.sql` and `java.rmi`. You can leave such modules out with `removeModules`, but test your app afterwards. jlink always includes the modules that the other modules require, so removing one of those has no effect; packr prints a warning when that happens.
 
 jlink has to run on a computer that can create a JRE for the target platform. Packr can do it when either:
 * packr runs on the same platform as the JDK, e.g. packaging a Linux JDK on Linux, or

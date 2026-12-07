@@ -21,6 +21,7 @@ import com.badlogicgames.packr.PackrJlink.JavaRelease;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PackrJlinkTest {
@@ -63,6 +65,53 @@ class PackrJlinkTest {
 
 		  assertTrue(modules.contains("java.base"), modules::toString);
 		  assertFalse(modules.contains("jdk.zipfs"), "hard profile only has the modules jdeps finds: " + modules);
+	 }
+
+	 @Test void removesModules () throws Exception {
+		  PackrConfig config = configForPackrClasses("soft");
+		  config.removeModules = List.of("jdk.zipfs", "jdk.localedata");
+		  JavaRelease javaRelease = new JavaRelease(25, Set.of("java.base", "jdk.localedata", "jdk.zipfs", "jdk.unsupported"));
+
+		  List<String> modules = PackrJlink.resolveModules(config, javaRelease);
+
+		  assertFalse(modules.contains("jdk.zipfs"), modules::toString);
+		  assertFalse(modules.contains("jdk.localedata"), modules::toString);
+		  assertTrue(modules.contains("jdk.unsupported"), "other soft profile modules stay: " + modules);
+	 }
+
+	 @Test void refusesToRemoveJavaBase () throws Exception {
+		  PackrConfig config = configForPackrClasses("hard");
+		  config.removeModules = List.of("java.base");
+
+		  IOException exception = assertThrows(IOException.class, () -> PackrJlink.resolveModules(config, new JavaRelease(25, Set.of("java.base"))));
+		  assertTrue(exception.getMessage().contains("java.base can't be removed"), exception.getMessage());
+	 }
+
+	 @Test void refusesModulesThatAreAddedAndRemoved () throws Exception {
+		  PackrConfig config = configForPackrClasses("hard");
+		  config.addModules = List.of("java.sql", "java.naming");
+		  config.removeModules = List.of("java.sql");
+
+		  IOException exception = assertThrows(IOException.class, () -> PackrJlink.resolveModules(config, new JavaRelease(25, Set.of("java.base"))));
+		  assertTrue(exception.getMessage().contains("both added and removed: java.sql"), exception.getMessage());
+	 }
+
+	 /**
+	  * Removing java.desktop, which no other included module requires, takes it out of the JRE. Removing java.xml has no effect, because java.prefs
+	  * requires it, and is reported.
+	  */
+	 @Test void removedModulesThatOtherModulesRequireStayIn (@TempDir Path tempDir) throws Exception {
+		  PackrConfig config = configForPackrClasses("hard");
+		  config.addModules = List.of("java.prefs");
+		  config.removeModules = List.of("java.desktop", "java.xml");
+		  Path jreOutput = tempDir.resolve("jre");
+
+		  assertTrue(PackrJlink.createJre(config, Path.of(System.getProperty("java.home")), jreOutput));
+
+		  Set<String> jreModules = JavaRelease.read(jreOutput).orElseThrow().modules();
+		  assertFalse(jreModules.contains("java.desktop"), "a module nothing requires is removed: " + jreModules);
+		  assertTrue(jreModules.contains("java.prefs"), jreModules::toString);
+		  assertEquals(Set.of("java.xml"), PackrJlink.findRemovedModulesStillIncluded(config, jreOutput));
 	 }
 
 	 @Test void onlyHandlesJlinkProfiles () throws Exception {

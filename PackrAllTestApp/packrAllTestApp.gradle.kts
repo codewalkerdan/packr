@@ -243,6 +243,9 @@ val createTestDirectory: TaskProvider<Task> = tasks.register("createTestDirector
                if (Files.exists(bundledJrePath.resolve("jmods")) || releaseFileContent.contains("jdk.compiler") || !releaseFileContent.contains("java.desktop")) {
                   throw GradleException("Packr didn't minimize the JDK in $bundledJrePath with jlink, its release file is:\n$releaseFileContent")
                }
+               if (minimizeJreProfile(path) == "hard" && removedModules.any { Regex("[\" ]${Regex.escape(it)}[\" ]").containsMatchIn(releaseFileContent) }) {
+                  throw GradleException("Packr didn't remove the modules $removedModules from the JRE in $bundledJrePath, its release file is:\n$releaseFileContent")
+               }
             }
             if (errorAsString.contains("A restricted method in java.lang.System has been called")) {
                throw GradleException("Packr bundle in $packrOutputDirectory printed a native access warning, --enable-native-access wasn't applied")
@@ -277,6 +280,11 @@ fun minimizeJreProfile(jvmArchivePath: Path): String? {
       else -> "hard"
    }
 }
+
+/**
+ * Modules that jdeps finds because of Log4j, but the test app doesn't need. Removed from the JREs minimized with the hard profile.
+ */
+val removedModules = listOf("java.compiler", "java.rmi", "java.scripting", "java.sql")
 
 /**
  * Bundles for the newest Java versions are tested with ZGC so that the launcher's version specific ZGC options get exercised.
@@ -368,6 +376,12 @@ fun createPackrContent(jdkPath: Path, osFamily: String, destination: Path) {
       minimizeJreProfile(jdkPath)?.let { profile ->
          args("--minimizejre")
          args(profile)
+         if (profile == "hard") {
+            removedModules.forEach { module ->
+               args("--removeModules")
+               args(module)
+            }
+         }
       }
       if (isUsingZgc(getJavaMajorVersion(jdkPath))) {
          args("--useZgcIfSupportedOs")

@@ -14,7 +14,7 @@
 6. Java 21 and 25 bundles are now part of the automated tests.
 7. `minimizejre` with `soft` or `hard` now creates the JRE with jlink for Java 9+ JDKs, with the modules jdeps finds in the classpath.
    Before, these profiles only removed files from Java 8 layouts and had little effect on newer JDKs. Java 8 and custom profile files work as before.
-8. Added the `addModules` option for modules jdeps can't detect.
+8. Added the `addModules` option for modules jdeps can't detect, and the `removeModules` option for modules the app doesn't need.
 9. Fixed extracting archives with entries like `../file`, which were written outside of the extraction directory ("Zip Slip").
 10. Fixed the launcher configuration file being invalid JSON when `jrePath`, the main class, classpath file names, or `vmArgs` contain
     backslashes or quotes, e.g. Windows paths.

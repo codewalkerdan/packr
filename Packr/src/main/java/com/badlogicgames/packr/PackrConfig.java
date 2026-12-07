@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 	 public List<String> vmArgs;
 	 public String minimizeJre;
 	 public List<String> addModules;
+	 public List<String> removeModules;
 	 public File cacheJre;
 	 public List<File> resources;
 	 public File outDir;
@@ -110,6 +111,7 @@ import java.util.stream.Collectors;
 		  }
 
 		  addModules = appendTo(addModules, commandLine.addModules());
+		  removeModules = appendTo(removeModules, commandLine.removeModules());
 
 		  if (commandLine.cacheJre() != null) {
 				cacheJre = commandLine.cacheJre();
@@ -161,6 +163,9 @@ import java.util.stream.Collectors;
 		 }
 		  if (json.get("addModules") != null) {
 				addModules = toStringArray(json.get("addModules").asArray());
+		  }
+		  if (json.get("removeModules") != null) {
+				removeModules = toStringArray(json.get("removeModules").asArray());
 		  }
 		  if (json.get("removelibs") != null) {
 				removePlatformLibs = toStringArray(json.get("removelibs").asArray());

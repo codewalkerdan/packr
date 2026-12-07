@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.spi.ToolProvider;
+import java.util.stream.Collectors;
 
 /**
  * Creates a minimized JRE from a Java 9+ JDK with jlink, containing only the modules the application needs.
@@ -167,14 +168,46 @@ final class PackrJlink {
 		  } else {
 				runJlinkToolProvider(config, jlinkArguments);
 		  }
+
+		  Set<String> stillIncluded = findRemovedModulesStillIncluded(config, jreOutput);
+		  if (!stillIncluded.isEmpty()) {
+				System.out.println("Warning: the JRE still contains the removed modules " + String.join(",", stillIncluded)
+					+ ", because other modules in it require them");
+		  }
 		  return true;
 	 }
 
 	 /**
-	  * Determines the modules to put in the JRE: the ones the classpath uses according to jdeps, the {@code addModules} from the config, and for the
-	  * {@code soft} profile, {@link #SOFT_PROFILE_EXTRA_MODULES}.
+	  * jlink also adds the modules that the requested modules require, so a removed module can still end up in the JRE.
+	  *
+	  * @return the config's {@code removeModules} that are in the JRE created in {@code jreOutput}
 	  */
-	 static List<String> resolveModules (PackrConfig config, JavaRelease javaRelease) {
+	 static Set<String> findRemovedModulesStillIncluded (PackrConfig config, Path jreOutput) throws IOException {
+		  if (config.removeModules == null || config.removeModules.isEmpty()) {
+				return Set.of();
+		  }
+		  Set<String> jreModules = JavaRelease.read(jreOutput).map(JavaRelease::modules).orElse(Set.of());
+		  return config.removeModules.stream().filter(jreModules::contains).collect(Collectors.toCollection(TreeSet::new));
+	 }
+
+	 /**
+	  * Determines the modules to put in the JRE: the ones the classpath uses according to jdeps, for the {@code soft} profile
+	  * {@link #SOFT_PROFILE_EXTRA_MODULES}, without the config's {@code removeModules}, and with its {@code addModules}.
+	  *
+	  * @throws IOException if {@code removeModules} contains java.base or a module that is also in {@code addModules}
+	  */
+	 static List<String> resolveModules (PackrConfig config, JavaRelease javaRelease) throws IOException {
+		  List<String> removeModules = config.removeModules != null ? config.removeModules : List.of();
+		  if (removeModules.contains("java.base")) {
+				throw new IOException("java.base can't be removed, every JRE needs it");
+		  }
+		  if (config.addModules != null) {
+				List<String> addedAndRemoved = removeModules.stream().filter(config.addModules::contains).toList();
+				if (!addedAndRemoved.isEmpty()) {
+					 throw new IOException("Modules can't be both added and removed: " + String.join(",", addedAndRemoved));
+				}
+		  }
+
 		  Set<String> modules = new TreeSet<>();
 		  Optional<Set<String>> jdepsModules = findModulesWithJdeps(config, javaRelease.featureVersion());
 		  if (jdepsModules.isPresent()) {
@@ -192,6 +225,7 @@ final class PackrJlink {
 		  if (!javaRelease.modules().isEmpty()) {
 				modules.retainAll(javaRelease.modules());
 		  }
+		  removeModules.forEach(modules::remove);
 		  // Modules the user asked for are never dropped, so jlink reports a missing one
 		  if (config.addModules != null) {
 				modules.addAll(config.addModules);

@@ -56,6 +56,10 @@ public interface PackrCommandLine {
 		 longName = "addModules",
 		 defaultToNull = true) List<String> addModules ();
 
+	 @Option(description = "modules to leave out when minimizing a Java 9+ JDK with jlink, e.g. java.sql. Modules that other included modules require stay in",
+		 longName = "removeModules",
+		 defaultToNull = true) List<String> removeModules ();
+
 	 @Option(description = "minimize JRE: 'soft' or 'hard' run jlink on Java 9+ JDKs, or remove files on Java 8. Can also be a custom file removal config file",
 		 longName = "minimizejre",
 		 defaultToNull = true) String minimizeJre ();

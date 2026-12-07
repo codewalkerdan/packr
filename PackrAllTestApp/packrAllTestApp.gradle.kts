@@ -247,6 +247,21 @@ val createTestDirectory: TaskProvider<Task> = tasks.register("createTestDirector
                   throw GradleException("Packr didn't remove the modules $removedModules from the JRE in $bundledJrePath, its release file is:\n$releaseFileContent")
                }
             }
+            if (isUsingAotCache(path, osFamily)) {
+               val resourcesPath = packrOutputDirectory.resolve(if (isFamily(FAMILY_MAC)) "Contents/Resources" else ".")
+               if (!Files.exists(resourcesPath.resolve("packr.aot")) || !outputAsString.contains("-XX:AOTCache=packr.aot")) {
+                  throw GradleException("Packr didn't create an AOT cache for the bundle in $packrOutputDirectory")
+               }
+               if (Regex("\\[error *\\]\\[aot").containsMatchIn(outputAsString + errorAsString)) {
+                  throw GradleException("The bundle in $packrOutputDirectory couldn't use its AOT cache")
+               }
+               Files.list(resourcesPath).use { paths ->
+                  val leftovers = paths.map { it.fileName.toString() }.filter { it.startsWith("packr-aot") || it.endsWith(".aotconf") }.toList()
+                  if (leftovers.isNotEmpty()) {
+                     throw GradleException("Packr left the AOT training files $leftovers in $resourcesPath")
+                  }
+               }
+            }
             if (errorAsString.contains("A restricted method in java.lang.System has been called")) {
                throw GradleException("Packr bundle in $packrOutputDirectory printed a native access warning, --enable-native-access wasn't applied")
             }
@@ -285,6 +300,12 @@ fun minimizeJreProfile(jvmArchivePath: Path): String? {
  * Modules that jdeps finds because of Log4j, but the test app doesn't need. Removed from the JREs minimized with the hard profile.
  */
 val removedModules = listOf("java.compiler", "java.rmi", "java.scripting", "java.sql")
+
+/**
+ * Bundles for Java 24+ get an AOT cache, which packr can only create for the OS it runs on.
+ */
+fun isUsingAotCache(jvmArchivePath: Path, osFamily: String): Boolean =
+   getJavaMajorVersion(jvmArchivePath) >= 24 && isFamily(osFamily) && !(isFamily(FAMILY_MAC) && Objects.equals(osFamily, FAMILY_UNIX))
 
 /**
  * Bundles for the newest Java versions are tested with ZGC so that the launcher's version specific ZGC options get exercised.
@@ -382,6 +403,9 @@ fun createPackrContent(jdkPath: Path, osFamily: String, destination: Path) {
                args(module)
             }
          }
+      }
+      if (isUsingAotCache(jdkPath, osFamily)) {
+         args("--aotCache")
       }
       if (isUsingZgc(getJavaMajorVersion(jdkPath))) {
          args("--useZgcIfSupportedOs")

@@ -113,6 +113,29 @@ class PackrTest {
 		  assertEquals(null, json.get("jrePath"));
 	 }
 
+	 @Test void launcherConfigWithAdditionalVmArgs () {
+		  PackrConfig config = new PackrConfig();
+		  config.classpath = List.of("app.jar");
+		  config.mainClass = "com.example.Main";
+		  config.vmArgs = List.of("Xmx1G");
+
+		  JsonObject json = JsonObject.readFrom(Packr.createLauncherConfig(config, List.of("-XX:AOTCache=packr.aot")));
+
+		  assertEquals(2, json.get("vmArgs").asArray().size());
+		  assertEquals("-Xmx1G", json.get("vmArgs").asArray().get(0).asString());
+		  assertEquals("-XX:AOTCache=packr.aot", json.get("vmArgs").asArray().get(1).asString());
+		  assertEquals(List.of("Xmx1G"), config.vmArgs, "the config's vmArgs aren't changed");
+	 }
+
+	 @Test void validateRejectsNonPositiveAotTrainingTimeout (@TempDir Path tempDirectoryPath) {
+		  PackrConfig config = new PackrConfig(PackrConfig.Platform.Linux64, "jdk.tar.gz", "app", List.of("app.jar"), "com.example.Main",
+			  tempDirectoryPath.resolve("out").toFile());
+		  config.aotTrainingTimeout = 0;
+
+		  IOException exception = assertThrows(IOException.class, config::validate);
+		  assertTrue(exception.getMessage().contains("AOT training timeout"), exception.getMessage());
+	 }
+
 	 @Test void validateRequiresClasspath (@TempDir Path tempDirectoryPath) {
 		  PackrConfig config = new PackrConfig(PackrConfig.Platform.Linux64, "jdk.tar.gz", "app", null, "com.example.Main",
 			  tempDirectoryPath.resolve("out").toFile());

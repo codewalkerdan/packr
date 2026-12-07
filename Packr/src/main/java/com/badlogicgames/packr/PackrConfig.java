@@ -47,6 +47,9 @@ import java.util.stream.Collectors;
 	 public String minimizeJre;
 	 public List<String> addModules;
 	 public List<String> removeModules;
+	 public boolean aotCache;
+	 public List<String> aotTrainingArgs;
+	 public Integer aotTrainingTimeout;
 	 public File cacheJre;
 	 public List<File> resources;
 	 public File outDir;
@@ -113,6 +116,18 @@ import java.util.stream.Collectors;
 		  addModules = appendTo(addModules, commandLine.addModules());
 		  removeModules = appendTo(removeModules, commandLine.removeModules());
 
+		  if (commandLine.aotCache()) {
+				aotCache = true;
+		  }
+		  // Not appendTo, which drops duplicates: arguments like "--width 1 --height 1" have to stay as they are
+		  if (commandLine.aotTrainingArgs() != null) {
+				aotTrainingArgs = aotTrainingArgs != null ? new ArrayList<>(aotTrainingArgs) : new ArrayList<>();
+				aotTrainingArgs.addAll(commandLine.aotTrainingArgs());
+		  }
+		  if (commandLine.aotTrainingTimeout() != null) {
+				aotTrainingTimeout = commandLine.aotTrainingTimeout();
+		  }
+
 		  if (commandLine.cacheJre() != null) {
 				cacheJre = commandLine.cacheJre();
 		  }
@@ -166,6 +181,15 @@ import java.util.stream.Collectors;
 		  }
 		  if (json.get("removeModules") != null) {
 				removeModules = toStringArray(json.get("removeModules").asArray());
+		  }
+		  if (json.get("aotCache") != null) {
+				aotCache = json.get("aotCache").asBoolean();
+		  }
+		  if (json.get("aotTrainingArgs") != null) {
+				aotTrainingArgs = toStringArray(json.get("aotTrainingArgs").asArray());
+		  }
+		  if (json.get("aotTrainingTimeout") != null) {
+				aotTrainingTimeout = json.get("aotTrainingTimeout").asInt();
 		  }
 		  if (json.get("removelibs") != null) {
 				removePlatformLibs = toStringArray(json.get("removelibs").asArray());
@@ -252,6 +276,10 @@ import java.util.stream.Collectors;
 
 		  if (classpath.isEmpty()) {
 				throw new IOException("Empty class path. Please check your commandline or configuration.");
+		  }
+
+		  if (aotTrainingTimeout != null && aotTrainingTimeout <= 0) {
+				throw new IOException("The AOT training timeout must be at least 1 second, it is " + aotTrainingTimeout);
 		  }
 	 }
 

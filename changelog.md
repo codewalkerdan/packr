@@ -20,6 +20,8 @@
     backslashes or quotes, e.g. Windows paths.
 11. Fixed a `NullPointerException` when using packr from code without setting `vmArgs` or `classpath`. A missing classpath is now
     reported like the other required settings.
+12. Added the `aotCache` option, which creates an AOT cache (JEP 483) for faster startup of Java 24+ bundles by running the app once while
+    packaging, with the `aotTrainingArgs` and `aotTrainingTimeout` options to control that run.
 
 # Release 4.0.0
 

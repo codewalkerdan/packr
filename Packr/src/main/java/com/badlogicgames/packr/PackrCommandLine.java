@@ -56,6 +56,17 @@ public interface PackrCommandLine {
 		 longName = "addModules",
 		 defaultToNull = true) List<String> addModules ();
 
+	 @Option(description = "create an AOT cache for faster startup (Java 24+), by running the app once while packaging. Only for the platform packr runs on",
+		 longName = "aotCache") boolean aotCache ();
+
+	 @Option(description = "arguments passed to the app's main method in the AOT training run, e.g. to make it exit after warming up. Write arguments that start with a dash as --aotTrainingArgs=--example",
+		 longName = "aotTrainingArgs",
+		 defaultToNull = true) List<String> aotTrainingArgs ();
+
+	 @Option(description = "seconds after which the AOT training run is stopped, default 60. Stopping keeps the training data on Linux and macOS, but not on Windows",
+		 longName = "aotTrainingTimeout",
+		 defaultToNull = true) Integer aotTrainingTimeout ();
+
 	 @Option(description = "modules to leave out when minimizing a Java 9+ JDK with jlink, e.g. java.sql. Modules that other included modules require stay in",
 		 longName = "removeModules",
 		 defaultToNull = true) List<String> removeModules ();

@@ -47,6 +47,9 @@ java -jar packr-all.jar \
 | minimizejre (optional) | Minimize the JRE: `soft` or `hard`. For a Java 9+ JDK, packr creates a JRE with [jlink](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html) containing only the modules your app needs. For Java 8, it removes directories and files as specified by a config file, which can also be your own. See [Minimization](#minimization) for details. |
 | addModules (optional) | Modules to add to a JRE created with jlink, for modules your app uses that jdeps can't detect, e.g. ones only loaded through reflection. |
 | removeModules (optional) | Modules to leave out of a JRE created with jlink, e.g. ones a library references but your app never uses. Modules that other modules in the JRE require stay in, and packr prints a warning about them. |
+| aotCache (optional) | Creates an AOT cache that makes the app start faster, by running it once while packaging. Needs a Java 24+ JDK for the platform packr runs on, see [AOT cache](#aot-cache). |
+| aotTrainingArgs (optional) | Arguments passed to the app's main method in the AOT training run, e.g. to make it exit after warming up. On the command line, write arguments that start with a dash as `--aotTrainingArgs=--example`. |
+| aotTrainingTimeout (optional) | Seconds after which the AOT training run is stopped, 60 by default. |
 | output | the output directory. This must be an existing empty directory or a path that does not exist. Packr will create the directory if it doesn't exist but will fail if the path is not a directory or is not an empty directory. |
 | cachejre (optional) | An optional directory to cache the result of JRE extraction and minimization. See below for details. |
 | icon (optional, OS X) | location of an AppBundle icon resource (.icns file) |
@@ -239,6 +242,20 @@ This configuration will unpack `rt.jar`, remove all the listed packages and clas
 Then, rhino.jar (about 1.1 MiB) and, in the JRE for Windows case, all executable files in `jre/bin/` and the folder `jre/bin/client/` will be removed.
 
 Packr comes with two such configurations out of the box: [`soft`](./Packr/src/main/resources/minimize/soft) and [`hard`](./Packr/src/main/resources/minimize/hard). The `hard` profile removes a few more files, and repacks some additional JAR files. A custom configuration file is applied to any Java version, jlink is only used for `soft` and `hard`.
+
+## AOT cache
+With `aotCache`, packr creates an ahead-of-time cache ([JEP 483](https://openjdk.org/jeps/483)) of the classes your app loads and links at startup, so later launches can skip that work. The bundled JRE has to be Java 24 or later. For the small test app in this repository, a whole run went from 218 ms to 180 ms on Linux; apps that load more classes at startup gain more.
+
+Packr creates the cache in two steps, both through the bundle's own launcher, so the JVM options and classpath match the ones the app uses later, which the JVM requires:
+1. A training run starts the app, passing it `aotTrainingArgs`, and records what it loads. The run ends when the app exits, or when `aotTrainingTimeout` passes.
+2. The JVM creates `packr.aot` in the resources folder from the recording, and packr adds `-XX:AOTCache=packr.aot` to the launcher configuration.
+
+Things to know:
+* Packr can only create the cache for the platform it runs on, because it has to run the app. For other platforms it prints a warning and packages the app without a cache, so build each platform on its own OS, e.g. in a CI matrix.
+* The training run should do what a real startup does, but it doesn't need to show anything to a user. A good way is an argument that makes your app exit by itself after loading its first screen, e.g. `--aotTrainingArgs=--exit-after-startup`.
+* On Linux and macOS, packr stops a training run that's still going at the timeout gracefully, and the JVM saves what it recorded. On Windows the process is ended without saving, so there the app has to exit by itself before the timeout.
+* Files the app creates in the bundle during the training run, like logs or settings, are deleted afterwards, and packr prints each one.
+* The cache works after the bundle is moved or installed elsewhere. If the JVM can't use it, e.g. because a JAR was changed afterwards, the app still starts normally, just without the speedup.
 
 ## The "removelibs" option
 Minimization aside, packr can remove all dynamic libraries which do not match the target platform from your project JAR file(s):

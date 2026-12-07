@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -148,6 +149,7 @@ public class Packr {
 		  copyAndMinimizeJRE(output, config);
 		  copyResources(output);
 		  PackrReduce.removePlatformLibs(output, config, removePlatformLibsFileFilter);
+		  PackrAot.createAotCache(config, output, jrePath(config));
 
 		  System.out.println("Done!");
 	 }
@@ -269,6 +271,18 @@ public class Packr {
 	  * @return the JSON text
 	  */
 	 static String createLauncherConfig (PackrConfig config) {
+		  return createLauncherConfig(config, List.of());
+	 }
+
+	 /**
+	  * Creates the JSON configuration file content for the Packr launcher, with additional JVM arguments.
+	  *
+	  * @param config the packr configuration
+	  * @param additionalVmArgs JVM arguments added after the ones in {@code config}, including their leading dash
+	  *
+	  * @return the JSON text
+	  */
+	 static String createLauncherConfig (PackrConfig config, List<String> additionalVmArgs) {
 		  StringBuilder builder = new StringBuilder("{\n");
 		  if (config.jrePath != null) {
 				builder.append("  \"jrePath\": ").append(jsonString(config.jrePath)).append(",\n");
@@ -283,7 +297,8 @@ public class Packr {
 		  builder.append("  \"mainClass\": ").append(jsonString(config.mainClass)).append(",\n");
 		  builder.append("  \"useZgcIfSupportedOs\": ").append(config.useZgcIfSupportedOs).append(",\n");
 
-		  List<String> vmArgs = config.vmArgs != null ? config.vmArgs : List.of();
+		  List<String> vmArgs = new ArrayList<>(config.vmArgs != null ? config.vmArgs : List.of());
+		  vmArgs.addAll(additionalVmArgs);
 		  builder.append("  \"vmArgs\": [\n");
 		  // The launcher passes the arguments to the JVM as they are, so they need their leading dash
 		  for (int i = 0; i < vmArgs.size(); i++) {
@@ -327,7 +342,7 @@ public class Packr {
 
 		  // path to extract JRE to (cache, or target folder)
 		  Path jreStoragePath = extractToCache ? config.cacheJre.toPath() : output.resourcesFolder();
-		  String jrePath = config.jrePath != null ? config.jrePath : DEFAULT_JRE_PATH;
+		  String jrePath = jrePath(config);
 
 		  if (skipExtractToCache) {
 				System.out.println("Using cached JRE in '" + config.cacheJre + "' ...");
@@ -399,6 +414,13 @@ public class Packr {
 					 }
 				}
 		  }
+	 }
+
+	 /**
+	  * @return the bundled JRE's directory relative to the resources folder
+	  */
+	 private static String jrePath (PackrConfig config) {
+		  return config.jrePath != null ? config.jrePath : DEFAULT_JRE_PATH;
 	 }
 
 	 /**

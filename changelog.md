@@ -24,6 +24,8 @@
     packaging, with the `aotTrainingArgs` and `aotTrainingTimeout` options to control that run.
 13. JREs created with jlink and the `soft` profile now contain the JDK's default CDS archive, which jlink used to leave out, so the JVM starts
     faster. The new `cdsArchive` option turns it on for `hard` or off for `soft`.
+14. Releases: pushing a version tag creates a GitHub release with the launchers for all three platforms, each built on its own OS, and the
+    `packr-all` jar containing them. Releases are also available from JitPack.
 
 # Release 4.0.0
 

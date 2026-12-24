@@ -225,8 +225,37 @@ val createPackrLauncherConsolidatedDirectory: TaskProvider<Task> = tasks.registe
    }
 }
 
+/**
+ * A directory with all three launchers, named as in the jar: packr-linux-x64, packr-mac and packr-windows-x64.exe. Releases build each launcher on its own
+ * OS and pass them with this property, so the jar doesn't need launchers from a Maven repository. JitPack, which builds on Linux only, uses it too.
+ */
+val prebuiltPackrLauncherDirectory: String? = findProperty("packr.launcher.directory") as String?
+
+/**
+ * Copies the launchers from [prebuiltPackrLauncherDirectory], failing if one is missing.
+ */
+val usePrebuiltPackrLaunchers: TaskProvider<Sync> = tasks.register<Sync>("usePrebuiltPackrLaunchers") {
+   val launcherNames = listOf("packr-linux-x64", "packr-mac", "packr-windows-x64.exe")
+   from(prebuiltPackrLauncherDirectory ?: "packr.launcher.directory-not-set") {
+      include(launcherNames)
+   }
+   into(packrLauncherDirectory.toFile())
+   doLast {
+      val missing = launcherNames.filter { !Files.isRegularFile(packrLauncherDirectory.resolve(it)) }
+      if (prebuiltPackrLauncherDirectory == null || missing.isNotEmpty()) {
+         throw GradleException("The directory in packr.launcher.directory ($prebuiltPackrLauncherDirectory) is missing the launchers $missing")
+      }
+   }
+}
+
+/**
+ * The task that puts the launchers for the jar in [packrLauncherDirectory]
+ */
+val packrLauncherDirectoryTask: TaskProvider<out Task> =
+      if (prebuiltPackrLauncherDirectory != null) usePrebuiltPackrLaunchers else createPackrLauncherConsolidatedDirectory
+
 tasks.named<Jar>(JavaPlugin.JAR_TASK_NAME) {
-   dependsOn(createPackrLauncherConsolidatedDirectory)
+   dependsOn(packrLauncherDirectoryTask)
 
    manifest {
       attributes["Main-Class"] = application.mainClass.get()
@@ -240,7 +269,7 @@ tasks.withType(Test::class).configureEach {
 }
 
 tasks.withType(ShadowJar::class).configureEach {
-   dependsOn(createPackrLauncherConsolidatedDirectory)
+   dependsOn(packrLauncherDirectoryTask)
 
    manifest {
       attributes["Main-Class"] = application.mainClass.get()
@@ -356,7 +385,8 @@ publishing {
 
 signing.useGpgCmd()
 
-if (isSnapshot) {
+// JitPack has no signing key, and doesn't need signatures
+if (isSnapshot || System.getenv("JITPACK") != null) {
    logger.info("Skipping signing")
 } else {
    publishing.publications.configureEach {

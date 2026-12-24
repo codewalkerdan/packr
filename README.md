@@ -6,11 +6,14 @@ On the topic of games, Packr version 2.4.2+ supports Java 14 and the [Z garbage 
 Starting with Java 14, there's a new tool that is included with the JDK called [jpackage](https://docs.oracle.com/en/java/javase/14/jpackage/packaging-overview.html). There's a lot of overlap between jpackage and packr. Considering jpackage is supported by the broader OpenJDK community, it's worth looking into. It might be a better solution for your product. There's also [Conveyor](https://www.hydraulic.software/) which can build self-updating packages, do signing and notarization, and cross-build (Windows/Mac packages from Linux, Linux/Mac from Windows etc). It's free for open source projects but requires payment for commercial projects.
 
 # Download
-The latest build is available for [download here](https://github.com/libgdx/packr/releases).
+Releases of this fork, with the `packr-all` jar and the launchers, are on the [releases page](https://github.com/codewalkerdan/packr/releases).
 
-Resource artifacts are available at [Maven Central](https://mvnrepository.com/artifact/com.badlogicgames.packr)
-   * Until Maven central publishing is working, the following Maven repository is available:
-      * <http://artifactory.nimblygames.com/artifactory/ng-public/>
+The same releases are available as Maven artifacts from [JitPack](https://jitpack.io/#codewalkerdan/packr):
+* `com.github.codewalkerdan.packr:packr-all:<version>`, the executable jar for the command line,
+* `com.github.codewalkerdan.packr:packr:<version>`, the jar with Maven dependencies, for using packr from code.
+
+Releases of the original libGDX packr, without this fork's changes, are on [its releases page](https://github.com/libgdx/packr/releases) and at
+[Maven Central](https://mvnrepository.com/artifact/com.badlogicgames.packr).
 
 # Usage
 You point packr at your JAR file(s) containing your code and assets, some configuration parameters, and a URL or local file location to a JDK build for your target platform.
@@ -102,15 +105,11 @@ Finally, you can use packr from within your Java code. Just add the JAR file to 
 
 ```Kotlin
 repositories {
-   mavenCentral() // Packr artifacts will be published to Maven Central in the future
-   maven(uri("https://oss.sonatype.org/content/repositories/snapshots/")) // Packr snapshot artifacts will be published to Maven Central in the future
-
-   // The following repositories are available until artifacts can be published to Maven Central
-   maven(uri("http://artifactory.nimblygames.com/artifactory/ng-public-snapshot/"))
-   maven(uri("http://artifactory.nimblygames.com/artifactory/ng-public-release/"))
+   mavenCentral()
+   maven(uri("https://jitpack.io"))
 }
 dependencies {
-   implementation("com.badlogicgames.packr:packr:3.0.3")
+   implementation("com.github.codewalkerdan.packr:packr:<version>")
 }
 ```
 
@@ -334,6 +333,15 @@ If you want to modify the code invoke Gradle.
     $ ./gradlew clean assemble
 
 This will create a `packr-VERSION-all.jar` file in `Packr/build/libs` directory, you may invoke as described in the Usage section above.
+
+## Releasing
+Pushing a version tag, e.g. `git tag 4.1.0 && git push origin 4.1.0`, runs [.github/workflows/release.yml](.github/workflows/release.yml):
+1. It builds the launcher on Linux, macOS and Windows, because each can only be compiled on its own OS.
+2. It creates a GitHub release for the tag with the three launchers and the `packr-all` jar containing them.
+
+JitPack builds a tag the first time someone requests it. It builds on Linux only, so [jitpack.yml](jitpack.yml) downloads the launchers from the tag's GitHub release, and builds only the Java part. Wait for the release workflow to finish before requesting the tag on JitPack, or JitPack's build fails and has to be deleted on jitpack.io before it can be requested again. JitPack can't build branches or commits without a release.
+
+To build a jar from launchers you built yourself, put `packr-linux-x64`, `packr-mac` and `packr-windows-x64.exe` in a directory and pass it with `-Ppackr.launcher.directory=<directory>`. Without it, the build uses the launcher it compiles for the current OS, and downloads the others from upstream's Maven repository; those are upstream's launchers, without this fork's changes.
 
 ## Gradle project structure
 The Gradle build is set up as a multi-project build. In order to fully build the multi-project you must have a JDK 21 or newer to run Gradle and [C/C++ build tools that the Gradle build can find](https://docs.gradle.org/current/userguide/building_cpp_projects.html#sec:cpp_supported_tool_chain).

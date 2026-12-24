@@ -1,0 +1,58 @@
+# Creates a GitHub release when a version tag such as 4.1.0 is pushed, with:
+# * the launchers for Linux, macOS and Windows, each built on its own OS, which the JitPack build (jitpack.yml) downloads,
+# * the packr-all jar containing them, for running packr from the command line.
+name: Release
+
+on:
+  push:
+    tags: [ '[0-9]*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  launcher:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Setup C++ environment
+        uses: kurocha/setup-cpp@v1
+      - name: Build the launcher for this OS
+        shell: bash
+        run: ./gradlew --stacktrace -Ppackr.version=${{ github.ref_name }} :Packr:syncCurrentOsPackrLaunchers
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.os }}
+          path: Packr/build/packrLauncherCurrentOS/*
+          if-no-files-found: error
+
+  release:
+    needs: launcher
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          path: launchers
+          merge-multiple: true
+      - name: Build the packr-all jar with all launchers
+        run: |
+          ./gradlew --stacktrace -Ppackr.version=${{ github.ref_name }} -Ppackr.launcher.directory=$PWD/launchers :Packr:shadowJar
+          cp Packr/build/libs/Packr-${{ github.ref_name }}-all.jar packr-all-${{ github.ref_name }}.jar
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" --title "${{ github.ref_name }}" --generate-notes \
+            launchers/packr-linux-x64 launchers/packr-mac launchers/packr-windows-x64.exe packr-all-${{ github.ref_name }}.jar

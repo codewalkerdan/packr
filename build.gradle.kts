@@ -15,8 +15,10 @@
  */
 
 
-group = "com.badlogicgames.packr"
-version = "4.1.0-SNAPSHOT"
+// On JitPack, GROUP is com.github.<user>, which JitPack expects the published artifacts to use
+group = System.getenv("JITPACK")?.let { System.getenv("GROUP") } ?: "com.badlogicgames.packr"
+// Releases pass the version, e.g. -Ppackr.version=4.1.0 for the tag 4.1.0
+version = findProperty("packr.version") as String? ?: "4.1.0-SNAPSHOT"
 
 ext["macOsMinimumVersion"] = "10.10"
 

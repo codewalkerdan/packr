@@ -1,0 +1,12 @@
+# JitPack builds release tags, e.g. com.github.<user>.packr:packr-all:4.1.0
+#
+# JitPack builds on Linux only, so it can't compile the macOS and Windows launchers that the packr jar bundles. The release workflow
+# (.github/workflows/release.yml) builds each launcher on its own OS and attaches them to the GitHub release of the tag, and this
+# build downloads them from there. So the GitHub release has to exist before JitPack builds the tag, and branch or commit builds fail.
+jdk:
+  - openjdk21
+before_install:
+  - mkdir -p build/jitpack-launchers
+  - for launcher in packr-linux-x64 packr-mac packr-windows-x64.exe; do curl --fail --silent --show-error --location --output "build/jitpack-launchers/$launcher" "https://github.com/${GROUP#com.github.}/$ARTIFACT/releases/download/$VERSION/$launcher" || exit 1; done
+install:
+  - ./gradlew -Ppackr.version=$VERSION -Ppackr.launcher.directory=$PWD/build/jitpack-launchers :Packr:publishToMavenLocal
